@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.ico binary
+*.png binary
+third_party/** -text
+LICENSE -text
+THIRD_PARTY_NOTICES.txt -text

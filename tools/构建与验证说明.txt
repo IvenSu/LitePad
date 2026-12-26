@@ -1,0 +1,86 @@
+LitePad 开发与构建
+
+面向 Windows x64 的 C++20 工程。普通用户可以从 Releases 下载 LitePad.exe。
+以下命令均在源码根目录的 PowerShell 中执行。准备好工具链后可离线构建。
+
+一、使用项目内的 LLVM-MinGW 工具链
+
+  python -B tools/build.py
+  python -B tools/build.py --clean
+
+要求 Windows x64、Python 3.10 或更高版本。第一条增量构建，第二条重新编译全部源文件。
+默认工具链目录为 build\llvm-mingw-20250114-ucrt-x86_64，临时目录和目标文件均在 build 下。
+已有解压目录时可以用 LITEPAD_TOOLCHAIN 环境变量指定根目录（包含 bin 的文件夹）。
+新机器可将下列工具链压缩包放入自行建立的 packages 目录。脚本会先校验 SHA-256，再解压。
+  https://github.com/mstorsjo/llvm-mingw/releases/download/20250114/llvm-mingw-20250114-ucrt-x86_64.zip
+  llvm-mingw-20250114-ucrt-x86_64.zip
+  9395d95c089611e6cd728c9a07219ffc5ac706e0c719833a2f7e64a706a81541
+
+构建使用 C++20、Windows 自带 UCRT、静态 C++ 运行库、Win32、GDI、可选 DirectWrite、Scintilla 与 Lexilla。
+软件图标已经包含在 res 中。只有修改多尺寸图标时才需使用 Pillow 并执行 python -B tools/icon.py。
+更新程序前请先关闭同一路径的运行实例。链接失败时旧的可执行文件保留在原位置。
+
+二、工程布局
+
+  src\main.cpp           Windows 入口、消息循环、按权限和程序目录划分的单实例转发
+  src\view.cpp           主题、窗口标题区、标签、菜单栏和状态栏绘制
+  src\commands.cpp       命令、菜单、快捷键
+  src\menus.cpp          原生菜单绘制、工具栏按钮状态及悬停提示
+  src\panels.cpp         查找、替换、字体、行距、关于和离线许可阅读面板
+  src\notes.cpp          文字样式、纯文本列表、撤销和样式记录
+  src\ScintillaHost.cpp  Scintilla Windows 适配，使用原生文件拖放，拖出文本时启用 OLE
+  src\editor.cpp         文档切换、撤销栈、指示器、输入和视图
+  src\languages.cpp      语言及后缀定义、裁剪的词法器目录和语义配色
+  src\dialogs.cpp        非模态查找替换、转到行、保护阈值
+  src\core.cpp           字节编码、换行、文件写入、INI、URL 和命令行解析
+  src\files.cpp          文件加载、分块写入编辑控件、取消、保存和外部变化检查
+  src\session.cpp        LitePad.ini 读写与迁移、偏好、历史、会话和草稿恢复
+  src\system.cpp         文件关联、Shell 图标刷新和管理员保存
+  res                    图标、程序清单、对话框资源和版本信息
+  packages               本地下载缓存，不随源代码发布
+  third_party            本项目所需的第三方源代码、接口、版本号与原始许可证
+  LICENSE                GPLv3 完整原文，编译时嵌入软件
+  THIRD_PARTY_NOTICES.txt 第三方声明，编译时嵌入软件
+  build                  工具链、编译对象、验证样本和临时文件
+  tests                  回归测试程序与单文件运行测试
+
+三、回归验证
+
+  python -B tools/build.py --check
+  .\build\checks\LitePadChecks.exe
+  python -B tests/portable.py
+
+第一条构建带测试入口的控制台程序。第二条创建隐藏编辑窗口，在独立子目录中执行编码、真实编辑器、
+查找、草稿和大文件测试，并通过编辑器当前渲染后端和 Win32 控件输出可视复核用的 BMP。Windows 集成仅核对菜单结构，测试不修改系统关联。
+第三条把发布版复制到只含单个 EXE 的隔离目录，检查启动、单实例转发、文档保护、旧配置合并和会话恢复。
+可选测试
+
+  python -X utf8 -B tests/benchmark.py 15 --baseline 1.3.4
+  python -X utf8 -B tests/shell_icons.py
+
+性能对比默认使用 build\checks\v1.3.4-baseline\LitePad.exe 和根目录的 LitePad.exe 副本。
+旧版程序不随源码分发，脚本会验证指定基准文件的哈希。没有对应旧版时可以跳过。
+脚本交替运行两版并取中位数。原始测量值和结果写入 build\checks。计时包含进程初始化和文档就绪，
+场景使用 Windows 文件缓存和隐藏窗口。另可用 --baseline 1.0 选择 1.0 对照组。
+选择 1.3.3 或 1.3.4 时还会测量恢复 24 个带样式的笔记标签。
+图标测试需要 Pillow。脚本从 EXE 提取图标，同时从 Windows Shell 获取 EXE 和 TXT 的实际图标，按像素比对并保存结果。
+可用 --file 指定一个现有 TXT 文件。该检查只查询图标。
+如需定位系统库的工作集，可执行 python -B tests/modules.py，仅统计脚本启动的程序副本。
+测试目录均在 build\checks 下。系统关联、UAC 和跨系统版本兼容性需要在独立 Windows 环境另行验证。
+
+四、其他构建环境
+
+CMakeLists.txt 提供 Visual Studio 2022 x64 工程入口。需安装 MSVC C++ 工具、Windows SDK、CMake 3.21 或更高版本。
+
+  cmake -S . -B build\vs -G "Visual Studio 17 2022" -A x64
+  cmake --build build\vs --config Release --parallel
+
+五、依赖来源
+
+Scintilla 5.7.0    https://www.scintilla.org/scintilla570.tgz
+SHA-256  CC9A20BB7CE9FDD8F4EF32A7BA69FA252FCAB47F80A149ACAA4F5DD597EA1D01
+Lexilla 5.6.0      https://www.scintilla.org/lexilla560.zip
+SHA-256  141F6B226E537205AE42EBBC847D912884AFF7B6DC3A0B2B63A1225348AC2FB9
+两个项目的授权全文位于 third_party 下各自的 License.txt，也可在应用的“设置 → 关于 LitePad”中查阅。
+工具链许可原文见工具链根目录的 LICENSE.TXT 及 x86_64-w64-mingw32\share\mingw32 下的声明。
+发布材料包含 THIRD_PARTY_NOTICES.txt。打包前请按 docs/构建说明.md 核对版本、授权和测试结果。

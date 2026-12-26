@@ -1,0 +1,53 @@
+name: Windows x64
+
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Prepare pinned LLVM-MinGW archive
+        run: |
+          python -B -c "import sys; assert sys.version_info >= (3, 10)"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Path packages -Force | Out-Null
+          $file = "llvm-mingw-20250114-ucrt-x86_64.zip"
+          $url = "https://github.com/mstorsjo/llvm-mingw/releases/download/20250114/$file"
+          Invoke-WebRequest -Uri $url -OutFile "packages/$file" -MaximumRetryCount 2
+      - name: Verify archive hash and compile
+        run: python -B tools/build.py --clean
+      - name: Compile native tests
+        run: python -B tools/build.py --check
+      - name: Test editor and resource dialogs
+        run: .\build\checks\LitePadChecks.exe
+      - name: Test standalone EXE
+        run: python -B tests/portable.py
+      - name: Package and verify local files
+        run: |
+          python -B tools/release.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B tools/release.py --verify
+      - name: Keep test artifacts for the maintainer
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: LitePad-windows-x64
+          path: 开源发布/v*/03-Releases/*
+          if-no-files-found: error
+          retention-days: 14
